@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pass Planner · Jul 9–15</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e232c; --line:#2a313c;
+    --txt:#e7ecf3; --mut:#9aa6b6; --accent:#ffd166;
+    --green:#2a9d8f; --amber:#e9a100; --red:#e5484d;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+  a{color:var(--accent)}
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:1200}
+  header h1{font-size:16px;margin:0;font-weight:700}
+  header .sub{color:var(--mut);font-size:12.5px}
+  header .spacer{flex:1}
+  .btn{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer}
+  .btn:hover{border-color:#3a4452}
+  .btn.primary{background:var(--accent);color:#1a1a1a;border-color:var(--accent);font-weight:600}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:5px 11px;font-size:12px;color:var(--mut)}
+  .chip b{color:var(--txt);font-size:13px}
+  .wrap{display:grid;grid-template-columns:1.05fr 0.95fr;gap:0;height:calc(100% - 56px)}
+  #map{height:100%;width:100%}
+  .right{overflow-y:auto;padding:14px 16px 60px;background:var(--bg)}
+  .section-t{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--mut);margin:6px 0 10px}
+  /* pass tracker */
+  .passgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+  .pass{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:13px}
+  .pass .tick{width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0}
+  .pass.on .tick{background:var(--green);color:#fff}
+  .pass.off .tick{background:#39414c;color:#7d8794}
+  .pass.on{border-color:#2a6b62}
+  .pass small{color:var(--mut);display:block;font-size:11px}
+  .bonus{color:var(--mut);font-size:12px;margin:2px 0 14px}
+  .bonus b{color:var(--txt)}
+  /* day cards */
+  .day{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:11px;transition:border-color .15s}
+  .day.sel{border-color:var(--accent)}
+  .day .top{display:flex;align-items:baseline;gap:10px;margin-bottom:9px}
+  .day .dow{font-weight:700;font-size:15px}
+  .day .date{color:var(--mut);font-size:12.5px}
+  .day .ride-stats{margin-left:auto;font-size:12px;color:var(--mut);text-align:right}
+  .row2{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-bottom:8px}
+  label.fld{font-size:11px;color:var(--mut);display:block;margin-bottom:3px}
+  select,input.note{width:100%;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:7px;padding:7px 8px;font-size:13px;font-family:inherit}
+  select:focus,input.note:focus{outline:none;border-color:var(--accent)}
+  .swatch{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+  .timebar{height:8px;border-radius:5px;background:#262c35;overflow:hidden;margin-top:7px;position:relative}
+  .timebar .fill{height:100%;border-radius:5px}
+  .timebar .cap{position:absolute;top:-2px;bottom:-2px;width:2px;background:rgba(255,255,255,.5)}
+  .tlabel{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:4px}
+  .note{margin-top:2px}
+  .legend{background:rgba(20,22,27,.92);padding:9px 11px;border-radius:9px;font-size:12px;color:var(--txt);line-height:1.5}
+  .legend .lr{display:flex;align-items:center;gap:7px;cursor:pointer}
+  .legend .lr.dim{opacity:.4}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#fff;color:#111;padding:9px 16px;border-radius:22px;font-size:13px;font-weight:600;z-index:2000;opacity:0;transition:opacity .2s;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+  .toast.show{opacity:1}
+  @media (max-width:880px){
+    .wrap{grid-template-columns:1fr;height:auto}
+    #map{height:46vh;position:sticky;top:56px;z-index:1}
+    .right{height:auto}
+    .passgrid{grid-template-columns:1fr}
+  }
+  @media print{
+    header .btn,.legend,#map{display:none}
+    .wrap{display:block} .right{height:auto;overflow:visible}
+    body{background:#fff;color:#000}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🚴 Pass Planner</h1>
+  <span class="sub">9–15 Jul 2026 · 2 riders · road bikes · cap <b>6–8 h/day</b></span>
+  <div class="chips" id="totals"></div>
+  <span class="spacer"></span>
+  <button class="btn" onclick="showAllRoutes()">Show all routes</button>
+  <button class="btn primary" onclick="share()">🔗 Share link</button>
+  <button class="btn" onclick="window.print()">Print / PDF</button>
+  <button class="btn" onclick="resetPlan()">Reset</button>
+</header>
+
+<div class="wrap">
+  <div id="map"></div>
+  <div class="right">
+    <div class="section-t">Must-do passes</div>
+    <div class="passgrid" id="passgrid"></div>
+    <div class="bonus" id="bonus"></div>
+
+    <div class="section-t">Itinerary — assign a route to each day</div>
+    <div id="days"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="tracks.js"></script>
+<script>
+// ---------- DATA: the 5 screenshot routes ----------
+const ROUTES = {
+  A:{name:"Furka · Grimsel · Susten", color:"#e63946", base:"Andermatt",   km:119, climb:4240, passes:["Furka","Grimsel","Susten"], note:"The classic central queen loop."},
+  B:{name:"Gotthard · Nufenen · Furka", color:"#1d72b8", base:"Andermatt", km:108, climb:3280, passes:["Gotthard","Nufenen","Furka"], note:"Cobbled Tremola + highest fully-Swiss pass."},
+  C:{name:"Oberalp · Lukmanier · Leventina", color:"#7048e8", base:"Andermatt", km:163, climb:3540, passes:["Oberalp","Lukmanier"], note:"Big loop down into Ticino — long day."},
+  E:{name:"Albula · Flüela", color:"#1a936f", base:"Davos", km:118, climb:2910, passes:["Albula","Flüela"], note:"Engadin hairpins, loop from Davos."},
+  F:{name:"Stelvio (Prato) · Umbrail", color:"#c026d3", base:"Val Müstair", km:83, climb:2580, passes:["Stelvio","Umbrail"], note:"48-hairpin Stelvio + Umbrail."},
+};
+const MUSTDO = ["Stelvio","Umbrail","Furka","Oberalp"];
+
+const PASS_LL = {
+  Furka:[46.5722,8.4153], Grimsel:[46.5614,8.3373], Susten:[46.7263,8.4499],
+  Gotthard:[46.5566,8.5665], Nufenen:[46.4775,8.3858], Oberalp:[46.6589,8.6709],
+  Lukmanier:[46.5667,8.8047], Albula:[46.5836,9.8326], Flüela:[46.7497,9.9512],
+  Stelvio:[46.5285,10.4542], Umbrail:[46.5466,10.4408],
+};
+const BASE_LL = { Andermatt:[46.6339,8.5944], Davos:[46.8027,9.8360], "Val Müstair":[46.6017,10.4258] };
+
+const DAYS = [["Thu","Jul 9"],["Fri","Jul 10"],["Sat","Jul 11"],["Sun","Jul 12"],["Mon","Jul 13"],["Tue","Jul 14"],["Wed","Jul 15"]];
+const BASES = ["Andermatt","Davos","Val Müstair","Transfer","—"];
+
+const DEFAULT_PLAN = [
+  {base:"Andermatt",   ride:"TRAVEL", note:"Arrive & build bikes. Meet around Airolo / Andermatt."},
+  {base:"Andermatt",   ride:"B",      note:""},
+  {base:"Andermatt",   ride:"A",      note:"Queen stage — biggest day."},
+  {base:"Davos",       ride:"E",      note:"Transfer Andermatt→Davos (~2 h), then ride."},
+  {base:"Val Müstair", ride:"F",      note:"Transfer Davos→Val Müstair (~1.5 h)."},
+  {base:"Val Müstair", ride:"",       note:"Spare/rest — or swap in Loop C for Oberalp."},
+  {base:"—",           ride:"TRAVEL", note:"Depart."},
+];
+
+// ---------- saddle-time model ----------
+function saddle(km,climb){ const cKm=climb/70, fKm=Math.max(0,km-cKm); return climb/900 + fKm/27; }
+function capColor(h){ return h<=6? "var(--green)" : h<=8? "var(--amber)" : "var(--red)"; }
+
+// ---------- state ----------
+let plan = load();
+function load(){
+  try{ if(location.hash.length>1){ return JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(1))))); } }catch(e){}
+  try{ const s=localStorage.getItem("passplan_v1"); if(s) return JSON.parse(s);}catch(e){}
+  return JSON.parse(JSON.stringify(DEFAULT_PLAN));
+}
+function persist(){ localStorage.setItem("passplan_v1", JSON.stringify(plan)); }
+
+// ---------- map ----------
+const map = L.map("map",{zoomControl:true});
+L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",{maxZoom:17,attribution:"© OpenTopoMap, © OpenStreetMap"}).addTo(map);
+const routeLayers = {};
+Object.keys(ROUTES).forEach(id=>{
+  const t = TRACKS[id]; if(!t) return;
+  const g = L.layerGroup();
+  const halo = L.polyline(t,{color:"#000",weight:8,opacity:0.25});
+  const line = L.polyline(t,{color:ROUTES[id].color,weight:4,opacity:0.95});
+  halo.addTo(g); line.addTo(g);
+  line.on("click",()=>selectRoute(id));
+  line.bindTooltip(`${id} · ${ROUTES[id].name} — ${ROUTES[id].km} km / ${ROUTES[id].climb} m`,{sticky:true});
+  g._line=line; g._halo=halo;
+  g.addTo(map); routeLayers[id]=g;
+});
+// pass markers
+Object.entries(PASS_LL).forEach(([name,ll])=>{
+  const must = MUSTDO.includes(name);
+  L.circleMarker(ll,{radius:must?6:4,color:"#fff",weight:1.5,fillColor:must?"#ffd166":"#9aa6b6",fillOpacity:1})
+    .addTo(map).bindTooltip(name,{direction:"top"});
+});
+Object.entries(BASE_LL).forEach(([name,ll])=>{
+  L.marker(ll,{icon:L.divIcon({className:"",html:`<div style="background:#2a9d8f;color:#fff;font-size:11px;font-weight:700;padding:3px 7px;border-radius:6px;transform:translate(-50%,-130%);white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.5)">📍 ${name}</div>`,iconSize:[0,0]})}).addTo(map);
+});
+const allBounds = L.latLngBounds(Object.values(TRACKS).flat());
+map.fitBounds(allBounds.pad(0.08));
+
+let selected = null;
+function dimAll(except){
+  Object.keys(routeLayers).forEach(id=>{
+    const on = !except || id===except;
+    routeLayers[id]._line.setStyle({opacity:on?0.97:0.12,weight:on?5:3});
+    routeLayers[id]._halo.setStyle({opacity:on?0.3:0.05});
+  });
+}
+function selectRoute(id){
+  selected=id; dimAll(id);
+  if(TRACKS[id]) map.fitBounds(L.latLngBounds(TRACKS[id]).pad(0.12));
+  document.querySelectorAll(".day").forEach(d=>d.classList.toggle("sel", d.dataset.ride===id));
+  updateLegend();
+}
+function showAllRoutes(){ selected=null; dimAll(null); map.fitBounds(allBounds.pad(0.08)); document.querySelectorAll(".day").forEach(d=>d.classList.remove("sel")); updateLegend(); }
+
+// ---------- legend ----------
+const legendCtl = L.control({position:"topright"});
+legendCtl.onAdd=function(){ const d=L.DomUtil.create("div","legend"); d.id="legend"; L.DomEvent.disableClickPropagation(d); return d; };
+legendCtl.addTo(map);
+function updateLegend(){
+  const el=document.getElementById("legend");
+  el.innerHTML = `<div style="font-weight:700;margin-bottom:5px">Routes</div>`+
+    Object.keys(ROUTES).map(id=>{
+      const r=ROUTES[id], dim = selected && selected!==id;
+      return `<div class="lr ${dim?'dim':''}" onclick="toggleSel('${id}')"><span class="swatch" style="background:${r.color}"></span>${id} · ${r.name.split(' · ')[0]} <span style="color:var(--mut);margin-left:auto">${r.km}k</span></div>`;
+    }).join("");
+}
+function toggleSel(id){ if(selected===id) showAllRoutes(); else selectRoute(id); }
+
+// ---------- render planner ----------
+function render(){
+  // days
+  const dEl=document.getElementById("days"); dEl.innerHTML="";
+  plan.forEach((d,i)=>{
+    const card=document.createElement("div");
+    card.className="day"; card.dataset.ride=d.ride;
+    const r = ROUTES[d.ride];
+    const h = r? saddle(r.km,r.climb):0;
+    const statTxt = r? `${r.km} km · ${r.climb} m · <b style="color:${capColor(h)}">${h.toFixed(1)} h</b>`
+                    : (d.ride==="TRAVEL"? `<span style="color:var(--mut)">car transfer / travel</span>`:`<span style="color:var(--mut)">rest day</span>`);
+    const baseOpts = BASES.map(b=>`<option ${b===d.base?'selected':''}>${b}</option>`).join("");
+    const rideOpts = `<option value="">— Rest —</option><option value="TRAVEL" ${d.ride==="TRAVEL"?'selected':''}>Travel / transfer</option>`+
+      Object.keys(ROUTES).map(id=>`<option value="${id}" ${d.ride===id?'selected':''}>${id} · ${ROUTES[id].name} (${ROUTES[id].base})</option>`).join("");
+    let bar="";
+    if(r){
+      const pct=Math.min(100, h/10*100), capPct=80; // scale 0–10h, cap line at 8h
+      bar=`<div class="timebar"><div class="fill" style="width:${pct}%;background:${capColor(h)}"></div><div class="cap" style="left:60%"></div><div class="cap" style="left:${capPct}%"></div></div>
+           <div class="tlabel"><span>${r.passes.join(" · ")}</span><span>cap 6–8 h</span></div>`;
+    }
+    card.innerHTML=`
+      <div class="top"><span class="dow">${DAYS[i][0]}</span><span class="date">${DAYS[i][1]}</span>
+        <span class="ride-stats">${statTxt}</span></div>
+      <div class="row2">
+        <div><label class="fld">Base</label><select data-i="${i}" data-k="base">${baseOpts}</select></div>
+        <div><label class="fld">Route</label><select data-i="${i}" data-k="ride">${rideOpts}</select></div>
+      </div>
+      ${bar}
+      <input class="note" data-i="${i}" data-k="note" placeholder="notes (hotel, timing, who drives…)" value="${(d.note||'').replace(/"/g,'&quot;')}">
+    `;
+    if(d.ride===selected && selected) card.classList.add("sel");
+    card.querySelector('.top').addEventListener("click",()=>{ if(r) selectRoute(d.ride); });
+    dEl.appendChild(card);
+  });
+  dEl.querySelectorAll("select,input").forEach(el=>{
+    el.addEventListener("change",e=>{
+      const i=+e.target.dataset.i, k=e.target.dataset.k;
+      plan[i][k]=e.target.value; persist();
+      if(k==="ride"||k==="base") render(); else updateTotals();
+    });
+  });
+  updateTotals(); updatePasses(); updateLegend();
+}
+
+function coveredPasses(){
+  const s=new Set();
+  plan.forEach(d=>{ if(ROUTES[d.ride]) ROUTES[d.ride].passes.forEach(p=>s.add(p)); });
+  return s;
+}
+function updatePasses(){
+  const cov=coveredPasses();
+  document.getElementById("passgrid").innerHTML = MUSTDO.map(p=>{
+    const on=cov.has(p);
+    return `<div class="pass ${on?'on':'off'}"><span class="tick">${on?'✓':'·'}</span><span>${p}<small>${on?'covered':'not yet in plan'}</small></span></div>`;
+  }).join("");
+  const bonus=[...cov].filter(p=>!MUSTDO.includes(p));
+  document.getElementById("bonus").innerHTML = bonus.length? `Bonus passes covered: <b>${bonus.join(", ")}</b>` : "No bonus passes yet.";
+}
+function updateTotals(){
+  let km=0,climb=0,rides=0,over=0,maxh=0;
+  plan.forEach(d=>{ const r=ROUTES[d.ride]; if(r){km+=r.km;climb+=r.climb;rides++; const h=saddle(r.km,r.climb); if(h>8)over++; maxh=Math.max(maxh,h);} });
+  const cov=coveredPasses(); const must=MUSTDO.filter(p=>cov.has(p)).length;
+  document.getElementById("totals").innerHTML =
+    `<span class="chip"><b>${rides}</b> ride days</span>`+
+    `<span class="chip"><b>${km}</b> km</span>`+
+    `<span class="chip"><b>${(climb/1000).toFixed(1)}k</b> m climb</span>`+
+    `<span class="chip" style="${must===4?'border-color:#2a6b62':''}">must-do <b>${must}/4</b></span>`+
+    (over? `<span class="chip" style="border-color:#7a2a2d;color:#ff9a9d">${over} day(s) over cap</span>`:``);
+}
+
+// ---------- actions ----------
+function share(){
+  const code=btoa(unescape(encodeURIComponent(JSON.stringify(plan))));
+  const url=location.origin+location.pathname+"#"+code;
+  navigator.clipboard.writeText(url).then(()=>toast("Share link copied — send it to your friend")).catch(()=>{ prompt("Copy this link:",url); });
+}
+function resetPlan(){ if(confirm("Reset to the suggested plan?")){ plan=JSON.parse(JSON.stringify(DEFAULT_PLAN)); history.replaceState(null,"",location.pathname); persist(); render(); showAllRoutes(); } }
+function toast(m){ const t=document.getElementById("toast"); t.textContent=m; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),2200); }
+
+render();
+</script>
+</body>
+</html>
